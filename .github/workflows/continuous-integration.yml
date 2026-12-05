@@ -65,7 +65,7 @@ jobs:
 
       - name: Cache SonarCloud packages
         if: startsWith(matrix.os,'windows')
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~\.sonar\cache
           key: ${{ runner.os }}-sonar
@@ -73,7 +73,7 @@ jobs:
       - name: Cache SonarCloud scanner
         if: startsWith(matrix.os,'windows')
         id: cache-sonar-scanner
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .\.sonar\scanner
           key: ${{ runner.os }}-sonar-scanner
@@ -87,7 +87,7 @@ jobs:
       - name: Cache dotnet-coverage
         if: startsWith(matrix.os,'windows')
         id: cache-dotnet-coverage
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .\.dotnet-coverage
           key: ${{ runner.os }}-dotnet-coverage
