@@ -1,0 +1,7 @@
+# Keeps GitHub Actions up to date, including SHA-pinned actions and their version comments.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
