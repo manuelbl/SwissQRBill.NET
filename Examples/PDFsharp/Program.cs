@@ -98,7 +98,7 @@ namespace PDFsharp
             Currency = "CHF",
 
             // more payment data
-            UnstructuredMessage = "Spende",
+            UnstructuredMessage = "Ausflug Łódź",
 
             // format
             Format = new BillFormat
