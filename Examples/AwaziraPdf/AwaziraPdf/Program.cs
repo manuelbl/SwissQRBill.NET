@@ -69,14 +69,14 @@ namespace Codecrete.SwissQRBill.Examples.AwaziraPdf
                 Currency = "CHF",
                 Debtor = new Address
                 {
-                    Name = "Machina Futura AG",
+                    Name = "Dvořák AG",
                     Street = "Alte Fabrik",
                     HouseNo = "3A",
                     PostalCode = "8400",
                     Town = "Winterthur",
                     CountryCode = "CH"
                 },
-                UnstructuredMessage = "Auftrag 2830188 / Rechnung 2021007834"
+                UnstructuredMessage = "Ausflug Łódź / Rechnung 2021007834"
             };
 
             bill.CreateAndSetCreditorReference("2021007834");

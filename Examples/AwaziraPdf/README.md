@@ -12,3 +12,9 @@ Two cases are demonstrated:
 - Creating a new PDF file with a QR bill
 
 Awazira.Pdf draws on a page in one step and does not allow colour changes while a path is under construction. `AwaziraPdfCanvas` therefore records the drawing operations and writes them to the page when the canvas is closed.
+
+## Font
+
+The QR bill text is drawn with the *Liberation Sans* font, which is embedded (as a subset) into the generated PDF. Unlike the standard PDF font Helvetica, it covers all characters allowed in QR bills, including the extended Latin characters (e.g. *ř* or *Ł*).
+
+The font files in the [Fonts](AwaziraPdf/Fonts) folder are made available by Google and Red Hat under the SIL Open Font License, Version 1.1 (see [OFL.txt](AwaziraPdf/Fonts/OFL.txt)). If you use them in your product, you will likely need to include their copyright and license information.

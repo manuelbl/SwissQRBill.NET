@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Awazira.Pdf.Document;
+using Awazira.Pdf.Fonts;
 using Awazira.Pdf.Graphics;
 using Codecrete.SwissQRBill.Generator.Canvas;
 using Color = Awazira.Pdf.Layout.Color;
@@ -28,6 +29,10 @@ namespace Codecrete.SwissQRBill.Examples.AwaziraPdf
     /// construction, the path segments are collected and written after the
     /// colour and line settings.
     /// </para>
+    /// <para>
+    /// The text is drawn with the <i>Liberation Sans</i> font, which is embedded (as a subset)
+    /// into the PDF. Unlike Helvetica, it covers all characters allowed in QR bills.
+    /// </para>
     /// </summary>
     public class AwaziraPdfCanvas : AbstractCanvas
     {
@@ -41,7 +46,16 @@ namespace Codecrete.SwissQRBill.Examples.AwaziraPdf
         /// </summary>
         public const int NewPageAtEnd = -2;
 
+        private const string FontFamily = "Liberation Sans";
+
+        // Font files are loaded once; the embedded fonts are created per document
+        // as each document embeds its own subset.
+        private static readonly Lazy<OpenTypeFont> RegularFontProgram = new Lazy<OpenTypeFont>(() => LoadFontProgram("LiberationSans-Regular.ttf"));
+        private static readonly Lazy<OpenTypeFont> BoldFontProgram = new Lazy<OpenTypeFont>(() => LoadFontProgram("LiberationSans-Bold.ttf"));
+
         private PdfDocument _document;
+        private PdfEmbeddedFont _regularFont;
+        private PdfEmbeddedFont _boldFont;
         private PdfPage _page;
         private Stream _destination;
         private string _destinationPath;
@@ -93,6 +107,7 @@ namespace Codecrete.SwissQRBill.Examples.AwaziraPdf
         /// <param name="sourcePath">The path of the existing PDF file.</param>
         /// <param name="destPath">The path of the file to create.</param>
         /// <param name="pageNo">The page number (starting at 1), <see cref="LastPage"/> or <see cref="NewPageAtEnd"/>.</param>
+        /// <exception cref="ArgumentOutOfRangeException">The page number is not valid for the document.</exception>
         public AwaziraPdfCanvas(string sourcePath, string destPath, int pageNo)
         {
             _destinationPath = destPath;
@@ -106,6 +121,7 @@ namespace Codecrete.SwissQRBill.Examples.AwaziraPdf
         /// <param name="source">The stream with the existing PDF document.</param>
         /// <param name="destination">The stream to write to.</param>
         /// <param name="pageNo">The page number (starting at 1), <see cref="LastPage"/> or <see cref="NewPageAtEnd"/>.</param>
+        /// <exception cref="ArgumentOutOfRangeException">The page number is not valid for the document.</exception>
         public AwaziraPdfCanvas(Stream source, Stream destination, int pageNo)
         {
             _destination = destination;
@@ -114,29 +130,78 @@ namespace Codecrete.SwissQRBill.Examples.AwaziraPdf
 
         private void CreateDocument(double width, double height)
         {
-            SetupFontMetrics("Helvetica");
+            SetupFontMetrics(FontFamily);
             _document = PdfDocument.Create();
-            _document.Info.Title = "Swiss QR Bill";
-            _page = _document.Pages.Add(new PdfPageSize(width * MmToPt, height * MmToPt));
+            try
+            {
+                _document.Info.Title = "Swiss QR Bill";
+                _page = _document.Pages.Add(new PdfPageSize(width * MmToPt, height * MmToPt));
+                CreateFonts();
+            }
+            catch
+            {
+                // The constructor fails, so Dispose() will never be called: release the document now.
+                DiscardDocument();
+                throw;
+            }
         }
 
         private void OpenDocument(PdfDocument document, int pageNo)
         {
-            SetupFontMetrics("Helvetica");
             _document = document;
+            try
+            {
+                SetupFontMetrics(FontFamily);
+                int numPages = _document.Pages.Count;
+                if (pageNo == NewPageAtEnd)
+                {
+                    _page = _document.Pages.Add(PdfPageSize.A4);
+                }
+                else if (pageNo == LastPage && numPages > 0)
+                {
+                    _page = _document.Pages[numPages - 1];
+                }
+                else if (pageNo >= 1 && pageNo <= numPages)
+                {
+                    _page = _document.Pages[pageNo - 1];
+                }
+                else
+                {
+                    throw new ArgumentOutOfRangeException(nameof(pageNo), pageNo,
+                        $"Page number must be between 1 and {numPages}, {nameof(LastPage)} or {nameof(NewPageAtEnd)}.");
+                }
 
-            if (pageNo == NewPageAtEnd)
-            {
-                _page = _document.Pages.Add(PdfPageSize.A4);
+                CreateFonts();
             }
-            else if (pageNo == LastPage)
+            catch
             {
-                _page = _document.Pages[_document.Pages.Count - 1];
+                // The constructor fails, so Dispose() will never be called: release the document now.
+                // Nothing is written to the destination.
+                DiscardDocument();
+                throw;
             }
-            else
-            {
-                _page = _document.Pages[pageNo - 1];
-            }
+        }
+
+        private void CreateFonts()
+        {
+            _regularFont = new PdfEmbeddedFont(RegularFontProgram.Value, PdfEmbeddedFontOptions.Default);
+            _boldFont = new PdfEmbeddedFont(BoldFontProgram.Value, PdfEmbeddedFontOptions.Default);
+        }
+
+        private static OpenTypeFont LoadFontProgram(string fileName)
+        {
+            using var stream = typeof(AwaziraPdfCanvas).Assembly.GetManifestResourceStream(typeof(AwaziraPdfCanvas), $"Fonts.{fileName}")
+                ?? throw new FileNotFoundException($"Resource not found: Fonts.{fileName}");
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            return OpenTypeFont.Load(buffer.ToArray(), 0);
+        }
+
+        private void DiscardDocument()
+        {
+            var document = _document;
+            DiscardDocumentState();
+            document?.Dispose();
         }
 
         /// <inheritdoc />
@@ -159,7 +224,7 @@ namespace Codecrete.SwissQRBill.Examples.AwaziraPdf
         {
             x *= MmToPt;
             y *= MmToPt;
-            PdfStandardFont font = isBold ? PdfStandardFont.HelveticaBold : PdfStandardFont.Helvetica;
+            PdfFont font = isBold ? _boldFont : _regularFont;
 
             _operations.Add(canvas => canvas
                 .BeginText()
@@ -284,10 +349,20 @@ namespace Codecrete.SwissQRBill.Examples.AwaziraPdf
         }
 
         /// <inheritdoc />
+        /// <exception cref="InvalidOperationException">The canvas was not created with the
+        /// (width, height) constructor, or the method has already been called.</exception>
         public override byte[] ToByteArray()
         {
+            if (_memoryStream == null)
+            {
+                throw new InvalidOperationException(
+                    "ToByteArray is only available for canvases created with the (width, height) constructor, and only once.");
+            }
+
+            var buffer = _memoryStream;
+            _memoryStream = null;
             Close();
-            return _memoryStream.ToArray();
+            return buffer.ToArray();
         }
 
         /// <summary>
@@ -300,30 +375,48 @@ namespace Codecrete.SwissQRBill.Examples.AwaziraPdf
                 return;
             }
 
-            _page.Overlay(canvas =>
+            // Clear the state first so a failed save is not retried by Dispose().
+            var document = _document;
+            var page = _page;
+            var operations = _operations.ToArray();
+            var destinationPath = _destinationPath;
+            var destination = _destination;
+            DiscardDocumentState();
+            try
             {
-                canvas.SaveState();
-                canvas.SaveState();
-                foreach (var operation in _operations)
+                page.Overlay(canvas =>
                 {
-                    operation(canvas);
+                    canvas.SaveState();
+                    canvas.SaveState();
+                    foreach (var operation in operations)
+                    {
+                        operation(canvas);
+                    }
+                    canvas.RestoreState();
+                    canvas.RestoreState();
+                });
+
+                if (destinationPath != null)
+                {
+                    document.Save(destinationPath);
                 }
-                canvas.RestoreState();
-                canvas.RestoreState();
-            });
-
-            if (_destinationPath != null)
-            {
-                _document.Save(_destinationPath);
+                else
+                {
+                    document.Save(destination);
+                }
             }
-            else
+            finally
             {
-                _document.Save(_destination);
+                document.Dispose();
             }
+        }
 
-            _document.Dispose();
+        private void DiscardDocumentState()
+        {
             _document = null;
             _page = null;
+            _regularFont = null;
+            _boldFont = null;
             _operations.Clear();
         }
 
