@@ -193,10 +193,11 @@ the library will use the standard PDF font *Helvetica* without embedding the fon
 
 If this font embedding approach is not sufficient, use one of the below options.
 
-The libary can be integrated with [iText](https://itextpdf.com/en) or [PDFsharp](http://www.pdfsharp.net/). See the example projects for more information:
+The libary can be integrated with [iText](https://itextpdf.com/en), [PDFsharp](http://www.pdfsharp.net/) or [Awazira.Pdf](https://www.nuget.org/packages/Awazira.Pdf). See the example projects for more information:
 
 - iText: https://github.com/manuelbl/SwissQRBill.NET/tree/master/Examples/iText
 - PDFsharp: https://github.com/manuelbl/SwissQRBill.NET/tree/master/Examples/PDFsharp
+- Awazira.Pdf: https://github.com/manuelbl/SwissQRBill.NET/tree/master/Examples/AwaziraPdf
 
 These examples also support adding a QR bill to an existing PDF document.
 
@@ -218,6 +219,8 @@ This library comes with multiple code examples:
 - [iText](Examples/iText): Example showing how to generate PDFs using the [iText](https://itextpdf.com/en) library, including how to add a QR bill to an existing PDF document.
 
 - [PDFsharp](Examples/PDFsharp): Example showing how to generate PDFs using the [PDFsharp](http://www.pdfsharp.net) library, including how to add a QR bill to an existing PDF document.
+
+- [AwaziraPdf](Examples/AwaziraPdf): Example showing how to generate PDFs using the [Awazira.Pdf](https://www.nuget.org/packages/Awazira.Pdf) library, including how to add a QR bill to an existing PDF document.
 
 
 ## Font license
