@@ -5,9 +5,10 @@
 // https://opensource.org/licenses/MIT
 //
 
+using System;
 using System.IO;
 using Codecrete.SwissQRBill.Generator.Canvas;
-using iText.IO.Font.Constants;
+using iText.IO.Font;
 using iText.Kernel.Font;
 using iText.Kernel.Geom;
 using iText.Kernel.Pdf;
@@ -28,7 +29,16 @@ namespace Codecrete.SwissQRBill.Examples.IText7
         public const int NewPageAtEnd = -2;
 
         private const float ColorScale = 1f / 255;
+        private const string FontFamily = "Liberation Sans";
+
+        // Font files are loaded once; the PdfFont instances are created per document
+        // as iText fonts cannot be shared between documents.
+        private static readonly Lazy<byte[]> RegularFontProgram = new Lazy<byte[]>(() => LoadFontProgram("LiberationSans-Regular.ttf"));
+        private static readonly Lazy<byte[]> BoldFontProgram = new Lazy<byte[]>(() => LoadFontProgram("LiberationSans-Bold.ttf"));
+
         private PdfDocument _document;
+        private PdfFont _regularFont;
+        private PdfFont _boldFont;
         private PdfCanvas _canvas;
         private int _lastStrokingColor;
         private int _lastNonStrokingColor;
@@ -45,7 +55,7 @@ namespace Codecrete.SwissQRBill.Examples.IText7
         /// will be drawn in the bottom left corner of the page.
         /// </para>
         /// <para>
-        /// The created PDF can be retrieved with <see cref=""/>.
+        /// The created PDF can be retrieved with <see cref="ToByteArray"/>.
         /// </para>
         /// </summary>
         /// <param name="width">The page width, in mm.</param>
@@ -102,12 +112,12 @@ namespace Codecrete.SwissQRBill.Examples.IText7
         /// an existing PDF document.
         /// <para>
         /// The QR bill can either be added to an existing page by specifying the
-        /// zero-based page number (or <see cref="LastPage"/>. Or a new page at
+        /// page number (starting at 1) or <see cref="LastPage"/>. Or a new page at
         /// the end of the document can be created (<see cref="NewPageAtEnd"/>).
         /// </para>
         /// <para>
         /// The created canvas assumes that the page with the QR bill has an A4 portrait format
-        /// and adds the QR bil at the bottom of the page.</para>
+        /// and adds the QR bill at the bottom of the page.</para>
         /// <para>
         /// The final PDF will be written to the specified path when the canvas
         /// is closed (<see cref="Close"/>) or disposed (<see cref="Dispose"/>).
@@ -115,11 +125,22 @@ namespace Codecrete.SwissQRBill.Examples.IText7
         /// </summary>
         /// <param name="sourcePath">path to existing PDF document</param>
         /// <param name="destPath">path for the new PDF document with the additional QR bill</param>
-        /// <param name="pageNo">the zero-based number of the page for adding the QR bill</param>
+        /// <param name="pageNo">the number of the page for adding the QR bill (starting at 1),
+        /// <see cref="LastPage"/> or <see cref="NewPageAtEnd"/></param>
+        /// <exception cref="ArgumentOutOfRangeException">The page number is not valid for the document.</exception>
         public IText7Canvas(string sourcePath, string destPath, int pageNo)
         {
             PdfReader reader = new PdfReader(sourcePath);
-            PdfWriter writer = new PdfWriter(destPath);
+            PdfWriter writer;
+            try
+            {
+                writer = new PdfWriter(destPath);
+            }
+            catch
+            {
+                reader.Close();
+                throw;
+            }
             OpenDocument(reader, writer, pageNo);
         }
 
@@ -128,60 +149,118 @@ namespace Codecrete.SwissQRBill.Examples.IText7
         /// an existing PDF document.
         /// <para>
         /// The QR bill can either be added to an existing page by specifying the
-        /// zero-based page number (or <see cref="LastPage"/>. Or a new page at
+        /// page number (starting at 1) or <see cref="LastPage"/>. Or a new page at
         /// the end of the document can be created (<see cref="NewPageAtEnd"/>).
         /// </para>
         /// <para>
         /// The created canvas assumes that the page with the QR bill has an A4 portrait format
-        /// and adds the QR bil at the bottom of the page.</para>
+        /// and adds the QR bill at the bottom of the page.</para>
         /// <para>
         /// The final PDF will be written to the specified stream when the canvas
         /// is closed (<see cref="Close"/>) or disposed (<see cref="Dispose"/>).
         /// </para>
         /// </summary>
         /// <param name="source">stream to read existing PDF document from</param>
-        /// <param name="destination">stream to wirte the new PDF document with the additional QR bill to</param>
-        /// <param name="pageNo">the zero-based number of the page for adding the QR bill</param>
+        /// <param name="destination">stream to write the new PDF document with the additional QR bill to</param>
+        /// <param name="pageNo">the number of the page for adding the QR bill (starting at 1),
+        /// <see cref="LastPage"/> or <see cref="NewPageAtEnd"/></param>
+        /// <exception cref="ArgumentOutOfRangeException">The page number is not valid for the document.</exception>
         public IText7Canvas(Stream source, Stream destination, int pageNo)
         {
             PdfReader reader = new PdfReader(source);
-            PdfWriter writer = new PdfWriter(destination);
+            PdfWriter writer;
+            try
+            {
+                writer = new PdfWriter(destination);
+            }
+            catch
+            {
+                reader.Close();
+                throw;
+            }
             OpenDocument(reader, writer, pageNo);
         }
 
         private void CreateDocument(PdfWriter writer, double width, double height)
         {
-            SetupFontMetrics("Helvetica");
-            _document = new PdfDocument(writer);
-            _document.GetDocumentInfo().SetTitle("Swiss QR Bill");
-            PageSize pageSize = new PageSize((float)(width * MmToPt), (float)(height * MmToPt));
-            PdfPage page = _document.AddNewPage(pageSize);
-            _canvas = new PdfCanvas(page);
-            _canvas.SaveState();
+            try
+            {
+                SetupFontMetrics(FontFamily);
+                _document = new PdfDocument(writer);
+                _document.GetDocumentInfo().SetTitle("Swiss QR Bill");
+                CreateFonts();
+                PageSize pageSize = new PageSize((float)(width * MmToPt), (float)(height * MmToPt));
+                PdfPage page = _document.AddNewPage(pageSize);
+                _canvas = new PdfCanvas(page);
+                _canvas.SaveState();
+            }
+            catch
+            {
+                // The constructor fails, so Dispose() will never be called: release the file or stream now.
+                _document = null;
+                writer.Close();
+                throw;
+            }
         }
 
         private void OpenDocument(PdfReader reader, PdfWriter writer, int pageNo)
         {
-            SetupFontMetrics("Helvetica");
-            _document = new PdfDocument(reader, writer);
+            try
+            {
+                SetupFontMetrics(FontFamily);
+                _document = new PdfDocument(reader, writer);
 
-            PdfPage page;
-            if (pageNo == NewPageAtEnd)
-            {
-                PageSize pageSize = new PageSize((float)(210 * MmToPt), (float)(297 * MmToPt));
-                page = _document.AddNewPage(pageSize);
-            }
-            else if (pageNo == LastPage)
-            {
-                page = _document.GetLastPage();
-            }
-            else
-            {
-                page = _document.GetPage(pageNo);
-            }
+                PdfPage page;
+                if (pageNo == NewPageAtEnd)
+                {
+                    PageSize pageSize = new PageSize((float)(210 * MmToPt), (float)(297 * MmToPt));
+                    page = _document.AddNewPage(pageSize);
+                }
+                else if (pageNo == LastPage)
+                {
+                    page = _document.GetLastPage();
+                }
+                else
+                {
+                    int numPages = _document.GetNumberOfPages();
+                    if (pageNo < 1 || pageNo > numPages)
+                    {
+                        throw new ArgumentOutOfRangeException(nameof(pageNo), pageNo,
+                            $"Page number must be between 1 and {numPages}, {nameof(LastPage)} or {nameof(NewPageAtEnd)}.");
+                    }
+                    page = _document.GetPage(pageNo);
+                }
 
-            _canvas = new PdfCanvas(page);
-            _canvas.SaveState();
+                CreateFonts();
+                _canvas = new PdfCanvas(page);
+                _canvas.SaveState();
+            }
+            catch
+            {
+                // The constructor fails, so Dispose() will never be called: release the files or streams now.
+                // The document is not closed as this would write the unmodified PDF to the destination.
+                _document = null;
+                reader.Close();
+                writer.Close();
+                throw;
+            }
+        }
+
+        private void CreateFonts()
+        {
+            _regularFont = PdfFontFactory.CreateFont(RegularFontProgram.Value, PdfEncodings.IDENTITY_H,
+                PdfFontFactory.EmbeddingStrategy.FORCE_EMBEDDED);
+            _boldFont = PdfFontFactory.CreateFont(BoldFontProgram.Value, PdfEncodings.IDENTITY_H,
+                PdfFontFactory.EmbeddingStrategy.FORCE_EMBEDDED);
+        }
+
+        private static byte[] LoadFontProgram(string fileName)
+        {
+            using var stream = typeof(IText7Canvas).Assembly.GetManifestResourceStream(typeof(IText7Canvas), $"Fonts.{fileName}")
+                ?? throw new FileNotFoundException($"Resource not found: Fonts.{fileName}");
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            return buffer.ToArray();
         }
 
         public override void SetTransformation(double translateX, double translateY, double rotate, double scaleX, double scaleY)
@@ -216,7 +295,7 @@ namespace Codecrete.SwissQRBill.Examples.IText7
 
         private void SetFont(bool isBold, int fontSize)
         {
-            PdfFont font = PdfFontFactory.CreateFont(isBold ? StandardFonts.HELVETICA_BOLD : StandardFonts.HELVETICA);
+            PdfFont font = isBold ? _boldFont : _regularFont;
             if (font == _lastFont && fontSize == _lastFontSize)
             {
                 return;
@@ -320,7 +399,7 @@ namespace Codecrete.SwissQRBill.Examples.IText7
                 _lastNonStrokingColor = color;
                 float r = ColorScale * ((color >> 16) & 0xff);
                 float g = ColorScale * ((color >> 8) & 0xff);
-                float b = ColorScale * ((color >> 8) & 0xff);
+                float b = ColorScale * (color & 0xff);
                 _canvas.SetFillColorRgb(r, g, b);
             }
 
@@ -334,7 +413,7 @@ namespace Codecrete.SwissQRBill.Examples.IText7
                 _lastStrokingColor = color;
                 float r = ColorScale * ((color >> 16) & 0xff);
                 float g = ColorScale * ((color >> 8) & 0xff);
-                float b = ColorScale * ((color >> 8) & 0xff);
+                float b = ColorScale * (color & 0xff);
                 _canvas.SetStrokeColorRgb(r, g, b);
             }
             if (lineStyle != _lastLineStyle
@@ -360,8 +439,16 @@ namespace Codecrete.SwissQRBill.Examples.IText7
         }
 
         /// <inheritdoc />
+        /// <exception cref="InvalidOperationException">The canvas was not created with the
+        /// (width, height) constructor, or the method has already been called.</exception>
         public override byte[] ToByteArray()
         {
+            if (_memoryStream == null)
+            {
+                throw new InvalidOperationException(
+                    "ToByteArray is only available for canvases created with the (width, height) constructor, and only once.");
+            }
+
             var buffer = _memoryStream;
             _memoryStream = null;
             Close();
@@ -372,9 +459,14 @@ namespace Codecrete.SwissQRBill.Examples.IText7
         {
             if (_document != null)
             {
-                _canvas = null;
-                _document.Close();
+                // Clear the state first so a failed close is not retried by Dispose().
+                var document = _document;
                 _document = null;
+                _canvas = null;
+                _regularFont = null;
+                _boldFont = null;
+                _lastFont = null;
+                document.Close();
             }
         }
 

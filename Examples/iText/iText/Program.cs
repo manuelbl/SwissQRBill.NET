@@ -69,7 +69,7 @@ namespace Codecrete.SwissQRBill.Examples.IText7
                 Currency = "CHF",
                 Debtor = new Address
                 {
-                    Name = "Machina Futura AG",
+                    Name = "Dvořák AG",
                     Street = "Alte Fabrik",
                     HouseNo = "3A",
                     PostalCode = "8400",

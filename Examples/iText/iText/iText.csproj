@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="PdfFile\invoice-without-qr-bill.pdf" />
+    <EmbeddedResource Include="Fonts\LiberationSans-Regular.ttf" />
+    <EmbeddedResource Include="Fonts\LiberationSans-Bold.ttf" />
   </ItemGroup>
 
   <ItemGroup>
