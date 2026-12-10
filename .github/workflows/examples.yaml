@@ -25,6 +25,7 @@ jobs:
           dotnet-version: |
             6.x
             8.x
+            10.x
 
       - name: Create local NuGet source
         run: |
@@ -71,6 +72,12 @@ jobs:
           dotnet add iText\iText.csproj package Codecrete.SwissQRBill.Core --version $env:PkgVersion
           dotnet build
         working-directory: Examples/iText
+
+      - name: Build AwaziraPdf
+        run: |
+          dotnet add AwaziraPdf\AwaziraPdf.csproj package Codecrete.SwissQRBill.Core --version $env:PkgVersion
+          dotnet build
+        working-directory: Examples/AwaziraPdf
 
       - name: Build WindowsForms
         run: |
